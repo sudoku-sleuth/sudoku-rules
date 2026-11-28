@@ -191,6 +191,27 @@ An instance of a definition written in the case file (`custom-rules`) is lowered
 
 A definition stays uncovered, with the reason below naming what is missing, when it reads the effective value V, quantifies over a domain with no finite enumeration, chooses a shared witness (a subset, list or partition), reaches a shared term that calls itself, multiplies cell digits or otherwise leaves a linear form, relates three or more cells with no finite primitive (an inequality between weighted sums, or a weighted sum against a range), counts conditions that are not a single digit at a cell, or cells that hold different digits, reads a shared answer (a route, selection, shading, network or value map), uses a primitive with no finite lowering, exceeds 1,500,000 evaluation steps, 20,000 totals of a sum or 100,000 repeated occurrences, or is undefined for the supplied parameters. The reasons are exported as `customRefusals` and each begins with the matching text. A definition that did not pass the checker has no meaning to lower. A reference to a definition that is not in the file keeps its earlier reason.
 
+## Definition identity
+
+A definition has an identity apart from any board: `definitionIdentity(definition)` and `definitionIdentities(file)` return its checked formula as a canonical tree, written as text. It needs no board and no lowering, so it exists for every definition that passes the checker, including those the normal form cannot reduce (an answer reader, a private chosen set). A definition that does not check has none.
+
+Equal identities state the same rule. Different identities prove nothing: two wordings of one rule stay apart, and the normal form is the place that joins them when it can.
+
+The tree keeps everything that can change what the rule says: the structure of the formula, every operator, constant and string, the range of each quantifier, the type of each parameter and bound variable, whether a parameter is required and the default it takes, and the type and role of a parameter that names a shared answer. It removes only names and spelling:
+
+| Removed | Written as |
+| --- | --- |
+| The id, name, description, example and class of the definition, and the descriptions of its parameters | Nothing |
+| Parameter names | The parameter's position |
+| Bound variable names (quantifiers, sums, comprehensions, lambdas, `let`, `where`) | The depth of the binding |
+| The names of shared answers a formula reads, when it writes them as text | The order of first use, with the answer's type |
+| Whitespace, comments, symbols against words (`∧` and `and`) | Nothing |
+| The operand order of `and`, `or`, `+`, `*`, `=`, `!=`, `iff`, `union` and `intersect`, and the nesting of the first four | The operands in a fixed order |
+
+A shared answer is renamed only when every answer of its type is named by text and the same text is never used for anything else in the formula, so two ways of naming one answer cannot be told apart from two answers. Library terms and inputs are named by their library name, so an identity holds for one version of the library; compare only identities computed by the same version.
+
+It deliberately leaves different: `a < b` and `b > a`, `a - b` and `-b + a`, the order of the members of a set or list written out, two spellings of one type, a number written two ways, the order of parameters, and a rule written through a different shared term.
+
 ## Composition and rewrites
 
 Supported declarations validate parameters and active cells before composition. Parameter types and enum values are checked without coercion. Invalid parameters remain errors under negation or false conditions. Instance IDs are optional, including when a kind repeats. Each unlabelled declaration has a one-based `source.position` in document declaration order, across rules fences and counting labelled declarations too. This positional identity is stable for the same declaration order and separate from mathematical identity; it is never printed as a label. Identical repeated lines preserve their meaning and source spans; an explicit ID reused for a different declaration is rejected. An explicit `not` complements the complete base formula. Two prefixes cancel. `negate: all` adds one complement per base declaration before applying conditions.
