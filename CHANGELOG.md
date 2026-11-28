@@ -6,6 +6,7 @@ Each release lists what changed. A change that breaks a published export, front-
 
 ### Added
 
+- `definitionIdentity` and `definitionIdentities` give a custom definition an identity: its checked formula as a canonical tree, written as text. Definitions that differ only in id, name, parameter names, bound variable names, the names of the shared answers they read, whitespace, or the operand order of `and`, `or`, `+`, `*`, `=`, `!=`, `iff`, `union` and `intersect` have equal identities, on any board and without lowering. A different constant, operator, parameter type or default, quantifier range or answer type gives a different one. Equal identities are the same rule; different identities prove nothing. The identity text begins with `definitionIdentityVersion`, which changes whenever the scheme changes what is equal. The normal form is unchanged.
 - The normal form lowers Cage Expressions declarations whose expressions are single letters or numbers: cages sharing a letter have equal totals, numbered cages have that total, and distinct letters have different totals. Arithmetic expressions and alphabets with a negative digit stay uncovered.
 - The normal form lowers Cage Totals declarations, and Perfect Square Cages and Perfect Cube Cages with them, to a disjunction of cage sums, one for each permitted total, on effective values. They stay uncovered when the effective-value domain is unresolved.
 - The normal form lowers Sum Free Cage declarations to Distinct on the cells and a disjunction over the sum-free sets of digits for the stated modulus.

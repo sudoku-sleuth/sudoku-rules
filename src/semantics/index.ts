@@ -16,6 +16,7 @@ import { declarationRegistry, type DeclarationCapability } from "./registry.js";
 import type { BoardContext, Cell, Comparison, Coverage, Formula, Normalisation, NormalForm, SemanticDifference, SemanticFile, SemanticIssue, SemanticSource } from "./types.js";
 export * from "./types.js";
 export { declarationRegistry } from "./registry.js";
+export { definitionIdentity, definitionIdentities, definitionIdentityVersion } from "./definition-identity.js";
 
 /** Portable structural normalisation. No URL loading, execution, or board solving. */
 export function normalise(file: SemanticFile, context: BoardContext, options?: NormaliseOptions): Normalisation {
