@@ -164,7 +164,7 @@ export function definitionIdentity(definition: CustomDefinition, prelude: Checke
     const record = typeof raw === "object" && raw !== null && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
     const entry = contract.parameters[name];
     const decoded = entry && "default" in entry ? entry.default : undefined;
-    const text = typeof record.default === "string" ? record.default.trim().replace(/\s+/g, " ") : record.default;
+    const text = record.default;
     const shared = typeof record.shared === "object" && record.shared !== null ? Object.fromEntries(Object.entries(record.shared).sort(([a], [b]) => compareText(a, b))) : null;
     return [typeName(types[name]), !entry || entry.required, decoded === undefined ? null : decoded, entry?.required || decoded !== undefined ? null : text ?? null, shared];
   });

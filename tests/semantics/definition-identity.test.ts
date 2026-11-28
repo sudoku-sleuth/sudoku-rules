@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { stringify } from "yaml";
-import { definitionIdentities } from "../../src";
+import { definitionIdentities, definitionIdentityVersion } from "../../src";
 import { caseBlocks, readCustomDefinitions } from "../../src/custom-definitions";
 import { declarationLibrary, defaultCasePrelude } from "../../src/declaration-library";
 
@@ -136,4 +136,28 @@ test("a definition has one identity whatever board it is written on", () => {
 test("a definition that does not check has no identity", () => {
   const file = { file: "probe.rules.md", text: `${header}---\n\n\`\`\`custom-rules\n${stringify([{ id: "broken", name: "Broken", class: "first-order", parameters: { cells: path }, definition: "A synthetic rule.", maths: "D(missing) = 1", example: "None." }])}\`\`\`\n` };
   expect([...definitionIdentities(file).values()]).toEqual([undefined]);
+});
+
+test("a default is compared exactly, so defaults that differ in spacing differ", () => {
+  const prose = (value: string): Definition => ({ parameters: { cells: path, note: { type: "string", description: "A note.", default: value } }, maths: "∀c∈cells: D(c) != 5" });
+  differ(prose("a  b"), prose("a b"));
+  differ(prose("a\tb"), prose("a b"));
+  differ(prose("a\tb"), prose("a  b"));
+  same(prose("a b"), prose("a b"));
+});
+
+test("operands that guard one another are never reordered into an accepted formula", () => {
+  // The checker accepts a position read only after the bounds check that comes first, in an and, so the other order has no identity.
+  const guarded = { maths: "|cells| > 0 ∧ D(cells[0]) = 1" };
+  expect(identity(guarded)).toBe(identity({ maths: "|cells| > 0 ∧\n D(cells[0]) = 1" }));
+  expect(() => identity({ maths: "D(cells[0]) = 1 ∧ |cells| > 0" })).toThrow("does not check");
+  // An or gives its operands no such guard, in either order.
+  expect(() => identity({ maths: "|cells| = 0 ∨ D(cells[0]) = 1" })).toThrow("does not check");
+  expect(() => identity({ maths: "D(cells[0]) = 1 ∨ |cells| = 0" })).toThrow("does not check");
+  // The guard kept inside an implication is a different formula from the same guard in an and.
+  differ(guarded, { maths: "|cells| > 0 → D(cells[0]) = 1" });
+});
+
+test("the identity text names the identity version that wrote it", () => {
+  expect(JSON.parse(identity({ maths: "∀c∈cells: D(c) != 5" }))[0]).toBe(definitionIdentityVersion);
 });

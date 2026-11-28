@@ -210,6 +210,10 @@ The tree keeps everything that can change what the rule says: the structure of t
 
 A shared answer is renamed only when every answer of its type is named by text and the same text is never used for anything else in the formula, so two ways of naming one answer cannot be told apart from two answers. Library terms and inputs are named by their library name, so an identity holds for one version of the library; compare only identities computed by the same version.
 
+Answer names are renamed within one definition, so two definitions in one file with equal identities are not duplicates of each other when they read different answers: the same rule may be wanted twice, each on its own answer. Parameter names are erased although a positional cell list binds by parameter name, so the instance syntax of two definitions with equal identity may differ.
+
+The identity text begins with `definitionIdentityVersion`, the number of the identity scheme. It changes whenever a change to the scheme can make two definitions that had equal identities differ or the reverse; compare only identities with the same version.
+
 It deliberately leaves different: `a < b` and `b > a`, `a - b` and `-b + a`, the order of the members of a set or list written out, two spellings of one type, a number written two ways, the order of parameters, and a rule written through a different shared term.
 
 ## Composition and rewrites
