@@ -266,7 +266,7 @@ test("every refusal names what is missing", () => {
   refused("∃n∈ℤ: n * n = 4", "unbounded", "the integers");
   refused("∃S:set<cell>: S ⊆ cells ∧ |S| = 2", "witness", "a set of cell", { cells: { type: "set<cell>", description: "Cells." } });
   refused("|cells| = 3 ∧ D(cells[0]) * D(cells[1]) = 6", "nonlinear", "* of two cell-digit expressions");
-  refused("|cells| = 3 ∧ D(cells[0]) + D(cells[1]) < D(cells[2]) + 1", "relation", "3 cells");
+  refused("|cells| = 3 ∧ (D(cells[0]) + D(cells[1]) - D(cells[2])) mod 2 = 0", "relation", "3 cells");
   refused("(count x∈cells: D(x) = 1 ∨ D(x) = 2) >= 2", "collected", "a count of conditions that are not a single digit at a cell");
   refused("(count x∈cells: D(x) = 1) + (count x∈cells: D(x) = 2) >= 2", "collected", "+ on a count of cells");
   refused("|cells| = 3 ∧ (count x∈cells: D(x) = 1) >= D(cells[0])", "collected", "a count of cells compared with a cell-digit expression");

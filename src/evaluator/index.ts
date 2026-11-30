@@ -40,7 +40,7 @@ export interface CompiledCase { rules: CompiledRule[]; board: CanonicalBoard }
 export interface Evaluation { status:'holds'|'broken'|'undecided'; cells?: Cell[] }
 const root = 'https://rules.sudoku-sleuth.com/';
 const record = <T>(input:ReadonlyMap<Cell,T>|Readonly<Partial<Record<Cell,T>>>|undefined):Record<string,T> => input&&'entries' in input&&typeof input.entries==='function'?Object.fromEntries(input.entries()):{...input} as Record<string,T>;
-const supports = (f:Formula):Cell[] => f.op==='All'||f.op==='Any' ? [...new Set(f.children.flatMap(supports))] : f.op==='Not'?supports(f.child):f.op==='Allowed'?[f.cell]:f.op==='SumEqual'?[...new Set([...f.left,...f.right])]:'cells' in f?f.cells:[];
+const supports = (f:Formula):Cell[] => f.op==='All'||f.op==='Any' ? [...new Set(f.children.flatMap(supports))] : f.op==='Not'?supports(f.child):f.op==='Allowed'?[f.cell]:f.op==='SumEqual'?[...new Set([...f.left,...f.right])]:f.op==='Linear'?f.terms.map(([c])=>c):'cells' in f?f.cells:[];
 /**
  * A comprehension, existential or filtered image over the board cells `C` whose filter requires its own
  * binder to belong to another collection (`{c∈C: ∃G∈groups: c∈G}`) ranges over that collection, not the board.
@@ -201,6 +201,11 @@ function finiteVerdict(f:Formula,assignment:Assignment,alphabet?:readonly number
  if(f.op==='SumTotal'){
   if(f.cells.some(c=>read(c,f.channel)===undefined))return {status:'undecided'};
   return result(f.cells.reduce((s,c)=>s+BigInt(read(c,f.channel)),0n)===BigInt(f.total),f.cells);
+ }
+ if(f.op==='Linear'){
+  if(f.terms.some(([c])=>read(c,f.channel)===undefined))return {status:'undecided'};
+  const sum=f.terms.reduce((s,[c,w])=>s+BigInt(w)*BigInt(read(c,f.channel)!),0n);
+  return result(f.relation==='='?sum===BigInt(f.total):sum<=BigInt(f.total),f.terms.map(([c])=>c));
  }
  if(f.op!=='SumEqual')throw new Error('Unknown finite formula');
  const cells=supports(f);if(cells.some(c=>read(c,f.channel)===undefined))return {status:'undecided'};
