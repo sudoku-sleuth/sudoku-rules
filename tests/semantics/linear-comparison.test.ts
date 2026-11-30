@@ -81,7 +81,7 @@ function holds(formula: Formula, digits: Record<string, number>): boolean {
 const sumOver = (name: string) => `(Σ_{x∈${name}} D(x))`;
 const decimalOf = (name: string) => `(Σ_{i∈[0,|${name}|)} D(${name}[i]) × 10^(|${name}|-1-i))`;
 
-beforeAll(() => { custom(`${sumOver("cells")} < ${sumOver("other")}`, [[a, b, c], [d, e, f]]); }, 60000);
+beforeAll(() => { custom(`${sumOver("cells")} < ${sumOver("other")}`, [[a, b, c], [d, e, f]]); });
 
 test("the sum of three cells below the sum of three others is one form, written as a definition or as the declaration", () => {
   const definition = custom(`${sumOver("cells")} < ${sumOver("other")}`, [[a, b, c], [d, e, f]]);
