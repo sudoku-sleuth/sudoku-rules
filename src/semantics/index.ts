@@ -71,7 +71,7 @@ export function normalise(file: SemanticFile, context: BoardContext, options?: N
   const valuesUnknownBesides = (self: typeof read.instances[number]) => read.instances.some(i => i !== self && i.kind !== "value-modifier" && (i.kind === "liar-cells" || i.kind === "clue-count" || i.kind === "mapped-values" || !Object.hasOwn(capabilities, i.kind) && !neutral(i))) || read.extras.some(e => !["header:board", "header:givens", "header:fog"].includes(e.kind));
   let expansion = 0;
   const charged = new Set<string>();
-  const cost = (f: Formula): number => f.op === "Pair" ? f.table.length : f.op === "Distinct" ? f.cells.length * (f.cells.length - 1) / 2 * board.alphabet.length ** 2 : f.op === "Not" ? cost(f.child) : f.op === "All" || f.op === "Any" ? f.children.reduce((n,c) => n + cost(c), 0) : f.op === "Allowed" ? f.values.length : f.op === "SumEqual" ? f.left.length + f.right.length : f.op === "SumTotal" ? f.cells.length : 0;
+  const cost = (f: Formula): number => f.op === "Pair" ? f.table.length : f.op === "Distinct" ? f.cells.length * (f.cells.length - 1) / 2 * board.alphabet.length ** 2 : f.op === "Not" ? cost(f.child) : f.op === "All" || f.op === "Any" ? f.children.reduce((n,c) => n + cost(c), 0) : f.op === "Allowed" ? f.values.length : f.op === "SumEqual" ? f.left.length + f.right.length : f.op === "SumTotal" ? f.cells.length : f.op === "Linear" ? f.terms.length : 0;
   const identity = (i: typeof read.instances[number]) => key([i.kind, i.negated, i.cells, i.ast.parameters.find(p => p.name.value === "element")?.value.value, Object.entries(i.parameters).sort(([x],[y]) => x < y ? -1 : x > y ? 1 : 0), i.condition]);
   const grouped = new Map<string, { instance: typeof read.instances[number]; sources: SemanticSource[] }>();
   for (const instance of read.instances) {
@@ -131,7 +131,7 @@ export function normalise(file: SemanticFile, context: BoardContext, options?: N
       if (readsValues) {
         const before = key(formula);
         const ray = ["diagonal-sum", "little-killer", "equal-sums", "double-arrow", "sum-partition"].includes(kind);
-        const convert = (f: Formula): Formula => f.op === "Allowed" || f.op === "Pair" || f.op === "SumEqual" || f.op === "SumTotal" || (f.op === "Distinct" && ray) ? { ...f, channel: "D" } : f.op === "All" || f.op === "Any" ? { ...f, children: f.children.map(convert) } : f.op === "Not" ? (kind === "prefix-sum" && f.child.op === "Allowed" ? prefixExclusion(f.child) : { ...f, child: convert(f.child) }) : f;
+        const convert = (f: Formula): Formula => f.op === "Allowed" || f.op === "Pair" || f.op === "SumEqual" || f.op === "SumTotal" || f.op === "Linear" || (f.op === "Distinct" && ray) ? { ...f, channel: "D" } : f.op === "All" || f.op === "Any" ? { ...f, children: f.children.map(convert) } : f.op === "Not" ? (kind === "prefix-sum" && f.child.op === "Allowed" ? prefixExclusion(f.child) : { ...f, child: convert(f.child) }) : f;
         // A prefix sum's cells before a value stop read "not the target"; on printed digits that is the rest of the alphabet.
         const prefixExclusion = (a: Formula & { op: "Allowed" }): Formula => ({ ...a, channel: "D", values: board.alphabet.filter(d => !a.values.includes(d)) });
         formula = convert(formula);
@@ -176,6 +176,7 @@ function support(term: Formula): Cell[] {
     case "Pair": case "Distinct": case "CountAtLeast": case "SumTotal": return term.cells;
     case "Allowed": return [term.cell];
     case "SumEqual": return [...new Set([...term.left, ...term.right])].sort(cellOrder);
+    case "Linear": return term.terms.map(([cell]) => cell);
     case "Not": return support(term.child);
     default: return [...new Set(term.children.flatMap(support))].sort(cellOrder);
   }

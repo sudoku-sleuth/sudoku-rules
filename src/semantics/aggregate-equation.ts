@@ -1,18 +1,12 @@
 import type { DeclarationAST } from "../declarations.js";
 import { cellOrder, sortedCells } from "./board.js";
 import { semanticDeclaration } from "./declaration.js";
-import { all, sumTotal, UnsupportedSemantics } from "./primitives.js";
+import { cross, disjunction, lowerLinear, maxBranches, maxOccurrences, maxWork, reachableSums, safe, unsupported, type Entry } from "./linear.js";
+import { all, sumTotal } from "./primitives.js";
 import { holds, relation, type Relation } from "./relations.js";
 import type { CanonicalBoard, Cell, Formula } from "./types.js";
 
-/** Most disjuncts an aggregate comparison may expand to. */
-const maxBranches = 20_000;
-/** Most value combinations an enumeration may examine before it is abandoned. */
-const maxWork = 1_000_000;
-/** Most occurrences a weighted equation may repeat a cell. */
-const maxOccurrences = 10_000;
-
-type Operation = "sum" | "product" | "count";
+type Operation = "sum" | "product" | "count" | "decimal";
 interface Operand { cells: Cell[]; operation: Operation; repeats: boolean; start?: number; length?: number }
 interface Weighted { operand: Operand; coefficient: number; power: number }
 /** The block's parameters, with every default filled in. */
@@ -21,11 +15,6 @@ export interface Equation { left: Weighted[]; right: Weighted[]; leftOperation: 
 /** A side's value: a whole-number combination of cell digits, or a coefficient times a product of distinct cell digits, each plus a constant. */
 type Value = { kind: "affine"; weights: Map<Cell, number>; constant: number } | { kind: "product"; coefficient: number; cells: Cell[]; constant: number };
 const none: Formula = { op: "Any", children: [] };
-const unsupported = (message: string) => new UnsupportedSemantics(`${message}; the whole instance remains uncovered.`);
-function safe(n: number, what: string): number {
-  if (!Number.isSafeInteger(n)) throw unsupported(`${what} that leaves the safe whole numbers is not lowered`);
-  return n;
-}
 function wholeNumber(raw: unknown, what: string): number {
   if (typeof raw !== "number" || !Number.isFinite(raw)) throw Error(`The ${what} must be a number.`);
   if (!Number.isInteger(raw)) throw unsupported(`A ${what} that is not a whole number is not lowered`);
@@ -38,7 +27,8 @@ function readOperand(raw: unknown, board: CanonicalBoard): Operand {
   if (o.channel !== "D" && o.channel !== "V") throw Error('Choose channel "D" or "V".');
   if (o.channel === "V") throw unsupported("The V channel of an aggregate operand is not lowered");
   if (typeof o.operation !== "string" || !["sum", "product", "count", "decimal"].includes(o.operation)) throw Error("Choose an operand operation.");
-  if (o.operation === "decimal") throw unsupported("A decimal operand is not lowered");
+  // A decimal reads each digit as one place of a base-ten number. A symbol outside 0 to 9 is not a digit, so there the reading joins strings.
+  if (o.operation === "decimal" && board.alphabet.some(d => d < 0 || d > 9)) throw unsupported("A decimal operand on an alphabet with a symbol outside 0 to 9 is not lowered");
   if (typeof o.repeats !== "boolean") throw Error("repeats must be true or false.");
   for (const field of ["stop", "target", "crusts", "include"]) if (o[field] !== undefined) throw unsupported(`The ${field} field of an aggregate operand (a stopping prefix) is not lowered`);
   for (const field of ["start", "length"]) if (o[field] !== undefined && !Number.isSafeInteger(o[field])) throw Error(`The ${field} of an operand must be a whole number.`);
@@ -82,6 +72,15 @@ function termValue(t: Weighted, cells: Cell[]): Value {
   const { operation } = t.operand;
   const n = cells.length;
   if (operation === "count") return constant(c * safe(n ** power, "A power"));
+  if (operation === "decimal") {
+    if (n === 0) return constant(0);
+    if (power !== 1) throw unsupported("A power above one of an aggregate that varies is not lowered");
+    // The first cell holds the highest place; a cell listed more than once adds each of its places.
+    const weights = new Map<Cell, number>();
+    cells.forEach((cell, i) => weights.set(cell, safe((weights.get(cell) ?? 0) + safe(c * 10 ** (n - 1 - i), "A weight"), "A weight")));
+    for (const [cell, w] of weights) if (w === 0) weights.delete(cell);
+    return { kind: "affine", weights, constant: 0 };
+  }
   if (n === 0) return constant(operation === "sum" ? 0 : c);
   if (n === 1 || operation === "sum") {
     if (power !== 1) throw unsupported("A power above one of an aggregate that varies is not lowered");
@@ -114,18 +113,6 @@ function sideValue(terms: Weighted[], operation: "sum" | "product", cellsOf: Map
   return value;
 }
 
-/** Sums that n distinct cells can take together, each with the cells' digits drawn from the alphabet. */
-function reachableSums(n: number, board: CanonicalBoard): number[] {
-  let sums = new Set<number>([0]);
-  for (let i = 0; i < n; i++) {
-    const next = new Set<number>();
-    for (const s of sums) for (const d of board.alphabet) next.add(s + d);
-    if (next.size * board.alphabet.length > maxWork) throw unsupported("Finite sum expansion exceeds 1,000,000 value combinations");
-    sums = next;
-  }
-  return [...sums].sort((a, b) => a - b);
-}
-interface Entry { value: number; condition: Formula }
 /** Every value a side can take, each with the formula that fixes it. Undefined when the side is not a constant or a multiple of one sum. */
 function entries(v: Value, board: CanonicalBoard): Entry[] | undefined {
   if (v.kind === "product") return undefined;
@@ -135,19 +122,6 @@ function entries(v: Value, board: CanonicalBoard): Entry[] | undefined {
   const cells = sortedCells([...v.weights.keys()]);
   return reachableSums(cells.length, board).map(s => ({ value: safe(safe(weights[0] * s, "A value") + v.constant, "A value"), condition: sumTotal(cells, s, "D") }));
 }
-function disjunction(pairs: Iterable<[Entry, Entry]>, test: (a: number, b: number) => boolean): Formula {
-  const branches: Formula[] = [];
-  let work = 0;
-  for (const [a, b] of pairs) {
-    if (++work > maxWork) throw unsupported("Finite comparison expansion exceeds 1,000,000 value combinations");
-    if (!test(a.value, b.value)) continue;
-    if (branches.length >= maxBranches) throw unsupported("A comparison with more than 20,000 cases is not lowered");
-    branches.push(all([a.condition, b.condition]));
-  }
-  return { op: "Any", children: branches };
-}
-function* cross<T, U>(a: T[], b: U[]): Generator<[T, U]> { for (const x of a) for (const y of b) yield [x, y]; }
-
 /** Weighted cells with a constant: sum of w*cell = k. */
 function linearEquation(weights: Map<Cell, number>, k: number, board: CanonicalBoard): Formula {
   const net = [...weights].sort(([a], [b]) => cellOrder(a, b));
@@ -161,7 +135,9 @@ function linearEquation(weights: Map<Cell, number>, k: number, board: CanonicalB
     const sum = (cells: Cell[]): Entry[] => reachableSums(cells.length, board).map(value => ({ value, condition: sumTotal(cells, value, "D") }));
     return disjunction(cross(sum(positive), sum(negative)), (p, n) => p - n === k);
   }
-  throw unsupported("Weighted cells with differing weights beside a nonzero constant are not lowered");
+  // Three or more cells are one linear comparison; one or two cells with differing weights beside a constant stay uncovered.
+  if (net.length < 3) throw unsupported("Weighted cells with differing weights beside a nonzero constant are not lowered");
+  return lowerLinear(new Map(net), -k, "=", board);
 }
 /** coefficient * product of the distinct cells' digits + constant = target. */
 function productEquation(v: Value & { kind: "product" }, target: number, board: CanonicalBoard): Formula {
@@ -197,7 +173,8 @@ function productEquation(v: Value & { kind: "product" }, target: number, board: 
 const isEqual = (r: Relation) => r.op === "difference" && r.value === 0;
 
 /**
- * Aggregate equation: two expressions over aggregates of cell digits are compared. Each side sums or multiplies its terms; a
+ * Aggregate equation: two expressions over aggregates of cell digits (a decimal reads its cells as the digits of one number, on an
+ * alphabet inside 0 to 9) are compared. Each side sums or multiplies its terms; a
  * term is a whole-number coefficient times an aggregate (sum, product or count of an operand's cells, after an optional
  * start and length slice) raised to a nonnegative power, and a power of zero leaves the coefficient. Printed digits only.
  * Every operand must be valid: a slice that leaves its list, or a repeats-false operand whose digits are not all different,
@@ -205,6 +182,8 @@ const isEqual = (r: Relation) => r.op === "difference" && r.value === 0;
  * - sums and constants with the equal relation become one linear equation (SumEqual, or SumTotal beside a constant);
  * - other relations enumerate the values of each side as a multiple of one sum or a constant, an exact disjunction of the
  *   related pairs, each branch fixing the sums with SumTotal;
+ * - an equation or a strictly-below relation over three or more cells that the cases above do not state is one linear
+ *   comparison, the same form a case's own definition of that comparison reaches;
  * - a coefficient times a product of distinct cells against a constant enumerates the digit assignments with that product.
  * Everything else stays uncovered with a typed reason.
  */
@@ -231,8 +210,14 @@ export function lowerEquation(e: Equation, board: CanonicalBoard): Formula {
     else throw unsupported("A product operand compared with a varying expression is not lowered");
   } else {
     const a = entries(left, board), b = entries(right, board);
-    if (!a || !b) throw unsupported("A relation other than equality between expressions that are not a constant or a multiple of one sum is not lowered");
-    comparison = disjunction(cross(a, b), (x, y) => holds(r, x, y));
+    if (a && b) comparison = disjunction(cross(a, b), (x, y) => holds(r, x, y));
+    else if (r.op === "less" && left.kind === "affine" && right.kind === "affine") {
+      // Strictly below is a linear comparison once everything is on one side; over one or two cells it stays uncovered.
+      const net = new Map(left.weights);
+      for (const [c, w] of right.weights) { const n = safe((net.get(c) ?? 0) - w, "A weight"); if (n) net.set(c, n); else net.delete(c); }
+      if (net.size < 3) throw unsupported("A relation other than equality between expressions that are not a constant or a multiple of one sum is not lowered");
+      comparison = lowerLinear(net, safe(left.constant - right.constant, "A value"), "<", board);
+    } else throw unsupported("A relation other than equality between expressions that are not a constant or a multiple of one sum is not lowered");
   }
   return all([...valid, comparison]);
 }

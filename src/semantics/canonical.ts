@@ -1,5 +1,6 @@
 import { cellOrder, key, sortedCells } from "./board.js";
 import { pair } from "./lower.js";
+import { UnsupportedSemantics } from "./primitives.js";
 import type { CanonicalBoard, Cell, Formula, Rewrite, SemanticSource, SourceLink } from "./types.js";
 
 export interface CanonicalState {
@@ -33,6 +34,42 @@ export function canonicalise(input: Formula, state: CanonicalState, sources: Sem
       for (const [c,w] of entries) (w*sign > 0 ? left : right).push(...Array<Cell>(Math.abs(w)/divisor).fill(c));
       result = entries.length ? { op: "SumEqual", channel: input.channel, left, right } : { op: "All", children: [] };
       rewrite(state,"sum-equation",input,result,sources);
+      break;
+    }
+    case "Linear": {
+      // Terms merge by cell, share no common factor and, for an equation, start with a positive weight. Digits are whole numbers,
+      // so a weak comparison rounds its total down, and a comparison that no digits can satisfy or fail is a constant.
+      const merged = new Map<Cell, bigint>();
+      for (const [cell, w] of input.terms) merged.set(cell, (merged.get(cell) ?? 0n) + BigInt(w));
+      const listed = [...merged].filter(([, w]) => w).sort(([a], [b]) => cellOrder(a, b));
+      const common = (a: bigint, b: bigint): bigint => b ? common(b, a % b) : a < 0n ? -a : a;
+      const divisor = listed.reduce((n, [, w]) => common(n, w), 0n) || 1n;
+      const equation = input.relation === "=";
+      let big = BigInt(input.total);
+      const impossible = equation && big % divisor !== 0n;
+      let scaled = listed;
+      if (!impossible) {
+        scaled = listed.map(([cell, w]) => [cell, w / divisor]);
+        // Division truncates toward zero; a weak total rounds down.
+        const quotient = big / divisor;
+        big = equation || big % divisor === 0n || big > 0n ? quotient : quotient - 1n;
+        if (equation && scaled.length && scaled[0][1] < 0n) { scaled = scaled.map(([cell, w]) => [cell, -w]); big = -big; }
+      }
+      const toNumber = (n: bigint): number => { if (n > BigInt(Number.MAX_SAFE_INTEGER) || n < -BigInt(Number.MAX_SAFE_INTEGER)) throw new UnsupportedSemantics("A linear comparison whose weights or total leave the safe whole numbers is not lowered; the whole instance remains uncovered."); return Number(n); };
+      let entries: [Cell, number][] = scaled.map(([cell, w]) => [cell, toNumber(w)]);
+      let total = toNumber(big);
+      const { alphabet } = state.board, lowest = Math.min(...alphabet), highest = Math.max(...alphabet);
+      const least = entries.reduce((n, [, w]) => n + BigInt(w) * BigInt(w > 0 ? lowest : highest), 0n), most = entries.reduce((n, [, w]) => n + BigInt(w) * BigInt(w > 0 ? highest : lowest), 0n);
+      const holds = (value: number) => equation ? value === total : value <= total;
+      if (impossible || BigInt(total) < least || (equation && BigInt(total) > most)) result = { op: "Any", children: [] };
+      else if (!entries.length || (!equation && BigInt(total) >= most)) result = { op: "All", children: [] };
+      else if (entries.length === 1) result = canonicalise({ op: "Allowed", channel: input.channel, cell: entries[0][0], values: alphabet.filter(d => holds(entries[0][1] * d)) }, state, sources, positive);
+      else if (entries.length === 2) {
+        const [[a, p], [b, q]] = entries;
+        const table: [number, number][] = alphabet.flatMap(x => alphabet.filter(y => holds(p * x + q * y)).map((y): [number, number] => [x, y]));
+        result = canonicalise({ op: "Pair", channel: input.channel, cells: [a, b], table }, state, sources, positive);
+      } else result = { op: "Linear", channel: input.channel, terms: entries, relation: input.relation, total };
+      rewrite(state, "linear-comparison", input, result, sources);
       break;
     }
     case "SumTotal": {
@@ -114,7 +151,11 @@ export function canonicalise(input: Formula, state: CanonicalState, sources: Sem
       const value = truth(child);
       if (child.op === "Not") { result = child.child; rewrite(state, "double-not", input, result, sources); }
       else if (value !== undefined) { result = { op: value ? "Any" : "All", children: [] }; rewrite(state, "boolean-canonical", input, result, sources); }
-      else if (child.op === "Pair") {
+      else if (child.op === "Linear" && child.relation === "<=") {
+        // Not at most is more than: the mirrored weak comparison, one unit further.
+        result = canonicalise({ ...child, terms: child.terms.map(([cell, w]): [Cell, number] => [cell, -w]), total: -child.total - 1 }, state, sources, positive);
+        rewrite(state, "boolean-canonical", input, result, sources);
+      } else if (child.op === "Pair") {
         const excluded = new Set(child.table.map(key));
         const table: [number,number][] = [];
         for (const a of state.board.alphabet) for (const b of state.board.alphabet) if (!excluded.has(key([a,b]))) table.push([a,b]);

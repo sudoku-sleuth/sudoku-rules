@@ -238,7 +238,7 @@ test("near misses compare as different", () => {
 
 test("combinations left uncovered keep a typed reason", () => {
   expect(reason(equation([{ ...term([a]), operand: { cells: [a], channel: "V", operation: "sum", repeats: true } }], [konst(2)]))).toContain("V channel");
-  expect(reason(equation([term([a, b], 1, 1, "decimal")], [konst(12)]))).toContain("decimal");
+  expect(reason(equation([term([a, b], 1, 1, "decimal")], [konst(12)]), [1, 2, 10])).toContain("decimal");
   expect(reason(equation([term([a, b], 1, 1, "sum", true, { stop: "target", target: 3 })], [konst(3)]))).toContain("stopping prefix");
   expect(reason(equation([term([a], 1, 2)], [konst(4)]))).toContain("power above one");
   expect(reason(equation([term([a, b], 1, 1, "product")], [term([c])]))).toContain("product operand compared");
@@ -248,7 +248,7 @@ test("combinations left uncovered keep a typed reason", () => {
   expect(reason(equation([term([a], 2), term([b])], [konst(5)]))).toContain("differing weights");
   expect(reason(equation([term([a], 1.5)], [konst(3)]))).toContain("not a whole number");
   expect(reason(equation([term([a, a], 1, 1, "product")], [konst(4)]))).toContain("more than once");
-  expect(reason(equation([term([a, b])], [term([c, d], 2), term([a])], ` relation ${JSON.stringify({ op: "less" })}`))).toContain("not lowered");
+  expect(reason(equation([term([a, b])], [term([c, d], 2), term([a])], ` relation ${JSON.stringify({ op: "at-least", value: 1 })}`))).toContain("not lowered");
   expect(reason(pairOf([a], [b], { op: "shift" }))).toContain("shift");
   expect(reason(product([a, b], 1.5))).toContain("not a whole number");
   expect(reason(product([a, b], 1e20))).toContain("safe whole numbers");

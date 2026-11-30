@@ -6,6 +6,7 @@ import type { Expr, Type } from "../language/ast.js";
 import type { CheckedPrelude } from "../language/checker.js";
 import { arithmetic, compare, exact, floor, printExact, rational, type Rational } from "../language/exact.js";
 import { cellOrder } from "./board.js";
+import { lowerLinear, type Comparison } from "./linear.js";
 import { lowerDiagonalSum } from "./lower.js";
 import { sumTotal, UnsupportedSemantics } from "./primitives.js";
 import type { CanonicalBoard, Cell, Formula } from "./types.js";
@@ -49,8 +50,11 @@ const maxDepth = 64;
 
 /** A sum of weighted cell digits plus a constant. Every weight is nonzero. */
 class Lin { constructor(readonly terms: ReadonlyMap<Cell, Rational>, readonly constant: Rational) {} }
-/** A function of one linear form, applied to the exact value the form takes. */
-class Img { constructor(readonly inner: Lin, readonly apply: (value: Rational) => Rational) {} }
+/**
+ * A function of one linear form, applied to the exact value the form takes. When the function is known to leave the value
+ * unchanged on every digit (a floor of a form with whole-number weights), `exact` is the linear form the value equals.
+ */
+class Img { constructor(readonly inner: Lin, readonly apply: (value: Rational) => Rational, readonly exact?: Lin) {} }
 /** A Boolean that depends on cell digits. */
 class Sym { constructor(readonly formula: Formula) {} }
 /** The number of cells, among those listed, that hold one digit, plus a constant. */
@@ -89,6 +93,7 @@ function addLin(a: Lin, b: Lin, sign: 1n | -1n): Rational | Lin {
 function scaleLin(a: Lin, factor: Rational): Rational | Lin {
   return plain(new Lin(new Map([...a.terms].map(([cell, w]) => [cell, arithmetic("*", w, factor)])), arithmetic("*", a.constant, factor)));
 }
+const onlyLin = (v: Rational | Lin): Lin | undefined => v instanceof Lin ? v : undefined;
 const img = (v: Lin | Img): Img => v instanceof Img ? v : new Img(v, x => x);
 const gcd = (a: bigint, b: bigint): bigint => { a = a < 0n ? -a : a; b = b < 0n ? -b : b; while (b) [a, b] = [b, a % b]; return a; };
 const lcm = (a: bigint, b: bigint): bigint => a / gcd(a, b) * b;
@@ -318,15 +323,22 @@ class Lowering {
       if (Array.isArray(v) || v instanceof SetV) return exact(String(members(v).length));
       return this.apply(v, x => ({ numerator: x.numerator < 0n ? -x.numerator : x.numerator, denominator: x.denominator }));
     }
-    if (op === "floor") return this.apply(v, x => exact(String(floor(x))));
+    if (op === "floor") return this.apply(v, x => exact(String(floor(x))), undefined, l => [...l.terms.values(), l.constant].every(w => w.denominator === 1n) ? l : undefined);
     if (op === "-") return this.apply(v, x => arithmetic("-", zero, x), l => scaleLin(l, exact("-1")));
     return v;
   }
-  /** Applies a function of one number to a plain number, or defers it to the cell digits it reads. */
-  private apply(v: Value, f: (x: Rational) => Rational, exactly?: (l: Lin) => Rational | Lin): Value {
+  /**
+   * Applies a function of one number to a plain number, or defers it to the cell digits it reads. `exactly` gives the result
+   * when the function is exact on a linear form; `track` gives the linear form a deferred result equals when it can.
+   */
+  private apply(v: Value, f: (x: Rational) => Rational, exactly?: (l: Lin) => Rational | Lin, track?: (l: Lin) => Lin | undefined): Value {
     if (isRational(v)) return f(v);
-    if (v instanceof Lin) return exactly ? exactly(v) : new Img(v, f);
-    if (v instanceof Img) { const g = v.apply; return new Img(v.inner, x => f(g(x))); }
+    if (v instanceof Lin) return exactly ? exactly(v) : new Img(v, f, track?.(v));
+    if (v instanceof Img) {
+      const g = v.apply;
+      const next = v.exact && (track ? track(v.exact) : exactly ? onlyLin(exactly(v.exact)) : undefined);
+      return new Img(v.inner, x => f(g(x)), next);
+    }
     if (v instanceof Tally) return refuse("collected", "a function of a count of cells");
     throw Error("Expected a number.");
   }
@@ -370,14 +382,16 @@ class Lowering {
       if (b instanceof Lin && op === "+") return addLin(lin(r), b, 1n);
       if (b instanceof Lin && op === "-") return addLin(lin(r), b, -1n);
       if (b instanceof Lin && op === "*") return scaleLin(b, r);
-      return this.apply(b, x => arithmetic(op, r, x));
+      const track = op === "+" ? (l: Lin) => onlyLin(addLin(lin(r), l, 1n)) : op === "-" ? (l: Lin) => onlyLin(addLin(lin(r), l, -1n)) : op === "*" ? (l: Lin) => onlyLin(scaleLin(l, r)) : undefined;
+      return this.apply(b, x => arithmetic(op, r, x), undefined, track);
     }
     const r = b as Rational;
     if (a instanceof Lin && op === "+") return addLin(a, lin(r), 1n);
     if (a instanceof Lin && op === "-") return addLin(a, lin(r), -1n);
     if (a instanceof Lin && op === "*") return scaleLin(a, r);
     if (a instanceof Lin && op === "/") { if (r.numerator === 0n) return refuse("undefined", "division by zero"); return scaleLin(a, arithmetic("/", one, r)); }
-    return this.apply(a, x => arithmetic(op, x, r));
+    const track = op === "+" ? (l: Lin) => onlyLin(addLin(l, lin(r), 1n)) : op === "-" ? (l: Lin) => onlyLin(addLin(l, lin(r), -1n)) : op === "*" ? (l: Lin) => onlyLin(scaleLin(l, r)) : op === "/" && r.numerator !== 0n ? (l: Lin) => onlyLin(scaleLin(l, arithmetic("/", one, r))) : undefined;
+    return this.apply(a, x => arithmetic(op, x, r), undefined, track);
   }
 
   private membership(inside: boolean, left: Value, right: Value): Value {
@@ -416,20 +430,29 @@ class Lowering {
     }
     const hint = op === "=" ? "eq" : op === "!=" ? "ne" : undefined;
     if (a instanceof Img || b instanceof Img) {
-      if (isRational(b)) { const f = (a as Img).apply; return this.relate(a as Img, x => test(compare(f(x), b))); }
-      if (isRational(a)) { const f = (b as Img).apply; return this.relate(b as Img, x => test(compare(a, f(x)))); }
-      return this.relateMany([img(a as Lin | Img), img(b as Lin | Img)], ([x, y]) => test(compare(x, y)));
+      try {
+        if (isRational(b)) { const f = (a as Img).apply; return this.relate(a as Img, x => test(compare(f(x), b))); }
+        if (isRational(a)) { const f = (b as Img).apply; return this.relate(b as Img, x => test(compare(a, f(x)))); }
+        return this.relateMany([img(a as Lin | Img), img(b as Lin | Img)], ([x, y]) => test(compare(x, y)));
+      } catch (error) {
+        // Where a function leaves the digits' value unchanged (a floor of whole-number weights), the comparison that had
+        // no finite primitive is the comparison of the forms themselves.
+        if (!(error instanceof CustomUnsupported && error.refusal === "relation")) throw error;
+        const [x, y] = [a, b].map(v => v instanceof Img ? v.exact : v);
+        if (!x || !y) throw error;
+        return this.compareValues(op, x, y);
+      }
     }
     const difference = addLin(lin(a), lin(b), -1n);
     if (isRational(difference)) return test(compare(difference, zero));
-    return this.relate(new Img(difference, x => x), x => test(compare(x, zero)), hint, true);
+    return this.relate(new Img(difference, x => x), x => test(compare(x, zero)), hint, true, op as Comparison);
   }
 
   /**
    * The condition that the value of `x` passes `test`. A single cell becomes its allowed digits; a sum of equal-signed cells becomes
    * an exact disjunction over its totals; two cells become an explicit pair table; an equation between cells is a sum equation.
    */
-  private relate(x: Img, test: (value: Rational) => boolean, hint?: "eq" | "ne", identity = false): Value {
+  private relate(x: Img, test: (value: Rational) => boolean, hint?: "eq" | "ne", identity = false, comparison?: Comparison): Value {
     const form = x.inner, f = x.apply;
     const passes = (value: Rational): boolean => {
       try { return test(f(value)); } catch (error) { return refuse("undefined", (error as Error).message); }
@@ -464,7 +487,7 @@ class Lowering {
         return new Sym(accepted.length <= rejected.length ? totals(accepted) : { op: "Not", child: totals(rejected) });
       }
       if (support.length > 2) {
-        if (accepted.length !== 1) return refuse("relation", "a weighted sum of three or more cells compared with a range of totals");
+        if (accepted.length !== 1) return identity && comparison ? this.linear(form, comparison) : refuse("relation", "a weighted sum of three or more cells compared with a range of totals");
         const listed = support.flatMap(([cell], i) => Array<Cell>(Number(units[i])).fill(cell));
         return new Sym(lowerDiagonalSum({ sum: accepted[0], channel: "D", repeats: true }, listed, this.board));
       }
@@ -487,7 +510,26 @@ class Lowering {
       const equation: Formula = { op: "SumEqual", channel: "D", left, right };
       return new Sym(hint === "eq" ? equation : { op: "Not", child: equation });
     }
+    if (identity && comparison) return this.linear(form, comparison);
     return refuse("relation", `${support.length} cells`);
+  }
+
+  /** The comparison of a linear form with zero over three or more cells: the one lowering that a declaration of the same comparison reaches. */
+  private linear(form: Lin, comparison: Comparison): Value {
+    // Whole-number weights over a common denominator: scaling by a positive number keeps every comparison.
+    const scale = [...form.terms.values(), form.constant].reduce((n, w) => lcm(n, w.denominator), 1n);
+    const whole = (w: Rational): number => {
+      const n = w.numerator * (scale / w.denominator);
+      if (n > BigInt(Number.MAX_SAFE_INTEGER) || n < -BigInt(Number.MAX_SAFE_INTEGER)) return refuse("expansion", "a weight beyond the safe whole numbers");
+      return Number(n);
+    };
+    let formula: Formula;
+    try { formula = lowerLinear(new Map([...form.terms].map(([cell, w]) => [cell, whole(w)])), whole(form.constant), comparison, this.board); }
+    catch (error) {
+      if (error instanceof CustomUnsupported || !(error instanceof UnsupportedSemantics)) throw error;
+      return refuse("expansion", error.message.replace(/; the whole instance remains uncovered\.$/, ""));
+    }
+    return formula.op === "All" && !formula.children.length ? true : formula.op === "Any" && !formula.children.length ? false : new Sym(formula);
   }
 
   /** The condition that the number of listed cells holding the digit passes `test`: runs of accepted counts, each a lower and an upper bound. */
