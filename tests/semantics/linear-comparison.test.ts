@@ -32,7 +32,8 @@ function custom(maths: string, lines: Cell[][], n = 6, alphabet = [1, 2, 3, 4]):
   const parameters: Record<string, unknown> = Object.fromEntries(lines.map((_, i) => [i ? "other" : "cells", { ...path }]));
   const instance = lines.map((l, i) => `${i ? "other " : ""}${line(...l)}`).join(" ");
   // The checker wants every position proved to be inside the list.
-  const guarded = /cells\[/.test(maths) ? `|cells| = ${lines[0].length} ∧ ${maths}` : maths;
+  const guards = [/cells\[/.test(maths) ? `|cells| = ${lines[0].length}` : "", /other\[/.test(maths) ? `|other| = ${lines[1]?.length}` : ""].filter(Boolean);
+  const guarded = guards.length ? `${guards.join(" ∧ ")} ∧ ${maths}` : maths;
   return normalise(file(`#probe ${instance}`, fence("probe", guarded, parameters)), context(n, alphabet));
 }
 const term = (list: Cell[], coefficient = 1, operation = "sum", repeats = true) => ({ operand: { cells: list, channel: "D", operation, repeats }, coefficient, power: 1 });
@@ -277,4 +278,94 @@ test("a comparison no digit can satisfy or fail folds to a constant", () => {
   expect(solution(custom(`${side} = 100`, lines))).toBe(JSON.stringify({ op: "Any", children: [] }));
   // Digits are whole numbers: 2a + b + c - d - e - f = 1/2 has no solution.
   expect(solution(custom(`2 × (${sumOver("cells")}) - 2 × (${sumOver("other")}) = 1`, lines))).toBe(JSON.stringify({ op: "Any", children: [] }));
+});
+
+// A seeded generator of random comparisons of sums, each stated as a definition over two lines of cells.
+function generator(seed: number) {
+  let state = seed >>> 0;
+  const next = () => { state = (state + 0x6D2B79F5) >>> 0; let t = state; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  return { pick: <T,>(list: T[]): T => list[Math.floor(next() * list.length)], int: (lo: number, hi: number) => lo + Math.floor(next() * (hi - lo + 1)) };
+}
+type Piece = { text: string; value: (grid: number[]) => number };
+interface Comparison { text: string; value: (grid: number[]) => boolean; mirrored: string }
+const operators = ["=", "!=", "<", "<=", ">", ">="] as const;
+const mirror: Record<string, string> = { "=": "=", "!=": "!=", "<": ">", "<=": ">=", ">": "<", ">=": "<=" };
+const test_ = (op: string, x: number, y: number) => op === "=" ? x === y : op === "!=" ? x !== y : op === "<" ? x < y : op === "<=" ? x <= y : op === ">" ? x > y : x >= y;
+
+function randomComparison(g: ReturnType<typeof generator>, first: number, second: number): Comparison {
+  const sizes = [first, second], offset = [0, first];
+  const piece = (): Piece => {
+    const line = g.int(0, 1), name = line ? "other" : "cells", size = sizes[line], at = offset[line];
+    const coefficient = g.pick([1, 1, 2, 3]);
+    const base = ((): Piece => {
+      switch (g.pick(["cell", "cell", "sum", "decimal", "power"])) {
+        case "cell": { const i = g.int(0, size - 1); return { text: `D(${name}[${i}])`, value: x => x[at + i] }; }
+        case "sum": return { text: sumOver(name), value: x => x.slice(at, at + size).reduce((n, d) => n + d, 0) };
+        case "decimal": return { text: decimalOf(name), value: x => x.slice(at, at + size).reduce((n, d) => n * 10 + d, 0) };
+        default: { const [b, e] = g.pick([[2, 3], [3, 2], [10, 1], [5, 0]]); return { text: `${b}^${e}`, value: () => b ** e }; }
+      }
+    })();
+    return { text: coefficient === 1 ? base.text : `${coefficient} × ${base.text}`, value: x => coefficient * base.value(x) };
+  };
+  const side = () => {
+    const pieces = Array.from({ length: g.int(1, 3) }, () => ({ sign: g.pick([1, 1, -1]), piece: piece() }));
+    return {
+      text: pieces.map((p, i) => i ? `${p.sign > 0 ? "+" : "-"} ${p.piece.text}` : p.sign > 0 ? p.piece.text : `0 - ${p.piece.text}`).join(" "),
+      value: (x: number[]) => pieces.reduce((n, p) => n + p.sign * p.piece.value(x), 0),
+    };
+  };
+  const left = side(), right = side(), op = g.pick([...operators]);
+  return { text: `${left.text} ${op} ${right.text}`, value: x => test_(op, left.value(x), right.value(x)), mirrored: `${right.text} ${mirror[op]} ${left.text}` };
+}
+function* grids(n: number, alphabet: number[]): Generator<number[]> {
+  const at = Array<number>(n).fill(0);
+  for (;;) {
+    yield at.map(i => alphabet[i]);
+    let i = 0;
+    while (i < n && ++at[i] === alphabet.length) at[i++] = 0;
+    if (i === n) return;
+  }
+}
+const record = (grid: number[]) => Object.fromEntries(grid.map((d, i) => [cells[i], d]));
+
+for (const alphabet of [[1, 2, 3, 4], [0, 1, 2, 3, 4, 5]]) for (const [first, second] of [[2, 2], [3, 2], [2, 3]]) {
+  test(`random comparisons over ${first + second} cells and ${alphabet.length} digits mean what their definitions say, and equal forms agree on every grid`, () => {
+    const g = generator(alphabet.length * 1009 + first * 31 + second);
+    const n = first + second, lines = [cells.slice(0, first), cells.slice(first, n)];
+    const all = [...grids(n, alphabet)];
+    const forms: { name: string; form: Normalisation; truth: boolean[] }[] = [];
+    for (let i = 0; i < 30; i++) {
+      const comparison = randomComparison(g, first, second);
+      const truth = all.map(comparison.value);
+      for (const [name, text] of [[comparison.text, comparison.text], [`mirrored ${comparison.text}`, comparison.mirrored]]) {
+        const form = custom(text, lines, n, alphabet);
+        // A comparison of sums is always stated: nothing here may be left uncovered.
+        expect([name, form.issues]).toEqual([name, []]);
+        expect([name, form.status]).toEqual([name, "complete"]);
+        const solution = form.normalForm!.solution;
+        all.forEach((grid, k) => { if (holds(solution, record(grid)) !== truth[k]) throw new Error(`${name} disagrees with its definition at ${grid.join(",")}`); });
+        forms.push({ name, form, truth });
+      }
+      // The comparison with its operands swapped and the operator mirrored is the same form.
+      expect(compare(forms[forms.length - 2].form, forms[forms.length - 1].form).status).toBe("equivalent");
+    }
+    for (let i = 0; i < forms.length; i++) for (let j = i + 1; j < forms.length; j++) {
+      if (compare(forms[i].form, forms[j].form).status === "equivalent" && forms[i].truth.some((t, k) => t !== forms[j].truth[k])) throw new Error(`${forms[i].name} and ${forms[j].name} compare equal but differ on a grid`);
+    }
+  }, 60000);
+}
+
+test("a weak total rounds down when the weights share a factor, including a negative total", () => {
+  const lines: Cell[][] = [[a, b, c], [d, e]], digits = [0, 1, 2, 3, 4, 5];
+  const at = (relation: string, total: number, scale = 2) => custom(`${scale} × (${sumOver("cells")}) - ${scale} × D(other[0]) ${relation} ${total}`, lines, 5, digits);
+  // 2a + 2b + 2c - 2d is even, so at most -3 is at most -4, and it is a + b + c - d at most -2.
+  equal(at("<=", -3), at("<=", -4));
+  equal(at("<=", -3), custom(`(${sumOver("cells")}) - D(other[0]) <= -2`, lines, 5, digits));
+  differ(at("<=", -3), at("<=", -2));
+  equal(at("<", -3), at("<=", -4));
+  // At least 3 is at least 4 when everything is even; an equation with an odd total has no solution.
+  equal(at(">=", 3), at(">=", 4));
+  expect(solution(at("=", -3))).toBe(JSON.stringify({ op: "Any", children: [] }));
+  equal(at("=", -4), custom(`(${sumOver("cells")}) - D(other[0]) = -2`, lines, 5, digits));
+  equal(at("<=", -7, 3), at("<=", -9, 3));
 });

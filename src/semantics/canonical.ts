@@ -1,5 +1,6 @@
 import { cellOrder, key, sortedCells } from "./board.js";
 import { pair } from "./lower.js";
+import { UnsupportedSemantics } from "./primitives.js";
 import type { CanonicalBoard, Cell, Formula, Rewrite, SemanticSource, SourceLink } from "./types.js";
 
 export interface CanonicalState {
@@ -38,19 +39,25 @@ export function canonicalise(input: Formula, state: CanonicalState, sources: Sem
     case "Linear": {
       // Terms merge by cell, share no common factor and, for an equation, start with a positive weight. Digits are whole numbers,
       // so a weak comparison rounds its total down, and a comparison that no digits can satisfy or fail is a constant.
-      const merged = new Map<Cell, number>();
-      for (const [cell, w] of input.terms) merged.set(cell, (merged.get(cell) ?? 0) + w);
-      let entries = [...merged].filter(([, w]) => w).sort(([a], [b]) => cellOrder(a, b));
-      const common = (a: number, b: number): number => b ? common(b, a % b) : Math.abs(a);
-      const divisor = entries.reduce((n, [, w]) => common(n, w), 0) || 1;
+      const merged = new Map<Cell, bigint>();
+      for (const [cell, w] of input.terms) merged.set(cell, (merged.get(cell) ?? 0n) + BigInt(w));
+      const listed = [...merged].filter(([, w]) => w).sort(([a], [b]) => cellOrder(a, b));
+      const common = (a: bigint, b: bigint): bigint => b ? common(b, a % b) : a < 0n ? -a : a;
+      const divisor = listed.reduce((n, [, w]) => common(n, w), 0n) || 1n;
       const equation = input.relation === "=";
-      let total = input.total;
-      const impossible = equation && total % divisor !== 0;
+      let big = BigInt(input.total);
+      const impossible = equation && big % divisor !== 0n;
+      let scaled = listed;
       if (!impossible) {
-        entries = entries.map(([cell, w]) => [cell, w / divisor]);
-        total = equation ? total / divisor : Math.floor(total / divisor);
-        if (equation && entries.length && entries[0][1] < 0) { entries = entries.map(([cell, w]) => [cell, -w]); total = -total; }
+        scaled = listed.map(([cell, w]) => [cell, w / divisor]);
+        // Division truncates toward zero; a weak total rounds down.
+        const quotient = big / divisor;
+        big = equation || big % divisor === 0n || big > 0n ? quotient : quotient - 1n;
+        if (equation && scaled.length && scaled[0][1] < 0n) { scaled = scaled.map(([cell, w]) => [cell, -w]); big = -big; }
       }
+      const toNumber = (n: bigint): number => { if (n > BigInt(Number.MAX_SAFE_INTEGER) || n < -BigInt(Number.MAX_SAFE_INTEGER)) throw new UnsupportedSemantics("A linear comparison whose weights or total leave the safe whole numbers is not lowered; the whole instance remains uncovered."); return Number(n); };
+      let entries: [Cell, number][] = scaled.map(([cell, w]) => [cell, toNumber(w)]);
+      let total = toNumber(big);
       const { alphabet } = state.board, lowest = Math.min(...alphabet), highest = Math.max(...alphabet);
       const least = entries.reduce((n, [, w]) => n + BigInt(w) * BigInt(w > 0 ? lowest : highest), 0n), most = entries.reduce((n, [, w]) => n + BigInt(w) * BigInt(w > 0 ? highest : lowest), 0n);
       const holds = (value: number) => equation ? value === total : value <= total;
