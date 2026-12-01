@@ -17,6 +17,8 @@ const none: Formula = { op: "Any", children: [] };
  * whatever the alphabet holds, and the cells before the stop are those not reading it. A target of `absent`, a target or crust list
  * that no alphabet digit meets, and a ray with no given make the rule false. A total that is not a whole number is never met. A ray that lists a cell
  * twice and a total that is not a safe integer are not lowered.
+ * With `occurrence` "any" the rule holds when some stopping cell has a prefix that totals the clue: the same disjunction over the position
+ * of the stopping cell, without the condition on the cells before it. With "first" (the default) the meaning is as described above.
  */
 export function lowerPrefixSum(ast: DeclarationAST, board: CanonicalBoard): Formula {
   const instance = semanticDeclaration(ast), p = instance.parameters;
@@ -25,6 +27,7 @@ export function lowerPrefixSum(ast: DeclarationAST, board: CanonicalBoard): Form
   if (typeof p.total !== "number" || !Number.isFinite(p.total)) throw Error("The total must be a number.");
   if (p.include !== undefined && typeof p.include !== "boolean") throw Error("include must be true or false.");
   if (p.channel !== undefined && p.channel !== "D" && p.channel !== "V") throw Error('Choose channel "D" or "V".');
+  if (p.occurrence !== undefined && p.occurrence !== "first" && p.occurrence !== "any") throw Error('Choose occurrence "first" or "any".');
   if (p.target !== undefined && (typeof p.target !== "number" || !Number.isFinite(p.target))) throw Error("target must be a number.");
   const crusts = p.crusts ?? [];
   if (!Array.isArray(crusts) || crusts.some(d => !Number.isSafeInteger(d))) throw Error("crusts must be a list of digits.");
@@ -38,7 +41,9 @@ export function lowerPrefixSum(ast: DeclarationAST, board: CanonicalBoard): Form
     if (!Number.isInteger(total)) return none;
     return part.length ? sumTotal(part, total, channel) : total === 0 ? all([]) : none;
   };
+  const any = p.occurrence === "any";
   if (p.stop === "given") {
+    if (any) return { op: "Any", children: cells.flatMap((c, stop) => board.givens.some(g => g.cell === c) ? [prefix(stop)] : []) };
     const stop = cells.findIndex(c => board.givens.some(g => g.cell === c));
     return stop < 0 ? none : prefix(stop);
   }
@@ -53,6 +58,8 @@ export function lowerPrefixSum(ast: DeclarationAST, board: CanonicalBoard): Form
   const before = (cell: Cell): Formula => onValues ? { op: "Not", child: allowed(cell, stops) } : allowed(cell, others);
   const branches: Formula[] = [];
   cells.forEach((cell, stop) => {
+    // With occurrence "any" a stopping cell needs no restriction on the cells before it.
+    if (any) { if (stops.length) branches.push(all([allowed(cell, stops), prefix(stop)])); return; }
     if (!stops.length || (!onValues && stop > 0 && !others.length)) return;
     branches.push(all([...cells.slice(0, stop).map(before), allowed(cell, stops), prefix(stop)]));
   });

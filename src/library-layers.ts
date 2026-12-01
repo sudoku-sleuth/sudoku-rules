@@ -271,7 +271,7 @@ export const blockHomes: Record<string,string> = {
   "pill-arrow": "arrow",
   "pointing-arrow": "lookup",
   "pointing-thermo": "lookup",
-  "prefix-sum": "aggregate-equation",
+  "prefix-sum": "prefix-sum",
   "pressure-gauge": "pressure-gauge",
   "primality": "number-property",
   "product-cage": "aggregate-equation",

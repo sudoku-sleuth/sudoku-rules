@@ -91,7 +91,7 @@ const fields: Record<string, string[]> = {
   "local-sequence": ["mode", "allowed", "a", "b", "loop", "channel"],
   "run-sum": ["sum"],
   "doll-sum": ["sums"],
-  "prefix-sum": ["stop", "target", "crusts", "include", "channel", "total"],
+  "prefix-sum": ["stop", "target", "crusts", "include", "channel", "total", "occurrence"],
   "sum-partition": ["total", "mode", "channel", "repeats", "loop"],
   "class-pattern": ["edges", "loop", "classification", "modulus", "length", "geometry", "mode", "fixedClass", "channel"],
   "mean-lines": ["lines"],

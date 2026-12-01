@@ -162,7 +162,7 @@ Migration chooses a familiar rule where one exists, otherwise a block with setti
 | `parity-cells` | `odd-even-cells` (rule; formula home `class-pattern`) | identical |
 | `pointing-arrow` | `pointing-arrow` (rule; formula home `lookup`) | identical |
 | `pointing-thermo` | `pointing-thermo` (rule; formula home `lookup`) | identical |
-| `prefix-sum` | `prefix-sum` (rule; formula home `aggregate-equation`) | identical |
+| `prefix-sum` | `prefix-sum` (rule; formula home `prefix-sum`) | identical |
 | `pressure-gauge` | `pressure-gauge` (rule; formula home `pressure-gauge`) | identical |
 | `primality` | `primality` (rule; formula home `number-property`) | identical |
 | `product-cage` | `product-cage` (rule; formula home `aggregate-equation`) | identical |
