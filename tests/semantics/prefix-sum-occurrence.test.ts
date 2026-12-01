@@ -146,6 +146,20 @@ test("occurrence any reads printed digits or effective values as the channel say
   expect(rule(4, 'stop "crust" crusts [7] total 12 channel "V" occurrence "any"')(digits, values)).toBe(false);
 });
 
+test("both settings compare the exact sum, so a fractional prefix total is not rounded", () => {
+  // The cells read 1.5, 1 and 3 on the value channel; the prefix before the 3 sums to 2.5.
+  const digits = at(1, 2, 3), values = { r1c1: 1.5, r1c2: 1, r1c3: 3 };
+  for (const occurrence of ["first", "any"]) for (const [total, expected] of [[2, false], [2.5, true], [3, false]] as const) {
+    const text = ps(3, `stop "target" target 3 total ${total} channel "V" occurrence "${occurrence}"`);
+    const compiled = compileCase({ file: "example.md", text: `${header}board: {rows: 1, cols: 3, symbols: [1,2,3], regions: [[r1c1, r1c2, r1c3]]}\n---${body(text)}` });
+    const compiledRule = compiled.value!.rules[0];
+    const published = evaluate({ ...compiledRule, finite: undefined }, { digits, values }).status === "holds";
+    const evaluated = evaluate(compiledRule, { digits, values }).status === "holds";
+    expect([text, "published", published]).toEqual([text, "published", expected]);
+    expect([text, "evaluator", evaluated]).toEqual([text, "evaluator", expected]);
+  }
+});
+
 test("including the stopping cell changes what any accepts", () => {
   const out = rule(4, 'stop "target" target 5 total 9 occurrence "any"'), inc = rule(4, 'stop "target" target 5 total 9 include true occurrence "any"');
   expect(out([1, 5, 3, 5])).toBe(true);
