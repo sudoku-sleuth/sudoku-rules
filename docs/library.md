@@ -11,8 +11,8 @@ Predicates are mathematical functions and cannot be declared in a case file. Blo
 | Blocks | 43 |
 | Rules | 114 |
 | Blocks owning formulas | 43 |
-| Rules owning formulas | 45 |
-| Formula-owning definitions | 88 |
+| Rules owning formulas | 46 |
+| Formula-owning definitions | 89 |
 
 Blocks by number of named rules binding them:
 
@@ -24,8 +24,8 @@ Blocks by number of named rules binding them:
 | 3 | 3 |
 | 4 | 2 |
 | 5 | 1 |
-| 6 | 1 |
-| 7 | 3 |
+| 6 | 2 |
+| 7 | 2 |
 | 9 | 1 |
 
 ## Rules
@@ -104,7 +104,7 @@ Blocks by number of named rules binding them:
 | [Parity Line](../rules/parity-line.md) | Digits alternate between odd and even along the line. | [class-pattern](../rules/class-pattern.md): `line=line; edges=edges; loop=loop; classification="residue"; modulus=2; length=2; geometry="line"; mode="distinct"; fixedClass=absent(\|{}\|); channel="D"` | yes |
 | [Pointing Arrow](../rules/pointing-arrow.md) | Count along the ray by the marked digit to find its target. The mode states whether the target is greater, smaller, equal to the source, or the first 5. | [lookup](../rules/lookup.md): `mode="queries"; cells=orderedCells({}); cell=absent(boardCell(1,1)); sources=orderedCells({}); indexChannel="D"; channel="D"; offset=0; target=absent(0); targetCell=absent(boardCell(1,1)); relation=relationSpec("difference",0); queries=⟨lookupQuery(ray,D(cell),if target="source" ∧ present(source) then D(unwrap(source)) else if target="first-five" then 5 else D(cell),"D",relationSpec(if target="less" ∨ target="greater" then "less" else "difference",0)):i∈[0,1),target!="source" ∨ present(source)⟩; total=1; firstMatch=target="first-five"; reverseRelation=target="greater"; increasing=orderedCells({}); nonempty=false` | yes |
 | [Pointing Thermo](../rules/pointing-thermo.md) | Digits strictly increase from bulb to tip. Count outward along the ray by the tip digit: that cell contains the bulb digit. | [lookup](../rules/lookup.md): `mode="queries"; cells=orderedCells({}); cell=absent(boardCell(1,1)); sources=orderedCells({}); indexChannel="D"; channel="D"; offset=0; target=absent(0); targetCell=absent(boardCell(1,1)); relation=relationSpec("difference",0); queries=⟨lookupQuery(ray,D(line[\|line\|-1]),D(line[0]),"D",relationSpec("difference",0)):i∈[0,1),\|line\|>0⟩; total=1; firstMatch=false; reverseRelation=false; increasing=line; nonempty=true` | yes |
-| [Prefix Sum](../rules/prefix-sum.md) | Read from the clue up to the first stopping cell. Stop at a target number in the selected channel, a given, or a listed crust digit. The stopping cell is excluded unless include is true. A stopping cell must exist. | [aggregate-equation](../rules/aggregate-equation.md): `left=⟨weightedOperand(prefixOperand(cells,channel,stop,target,crusts,include),1,1):termIndex∈[0,1)⟩; right=⟨weightedOperand(aggregateOperand(⟨c:c∈orderedCells(C),false⟩,"D","count",true),total,0):termIndex∈[0,1)⟩; leftOperation="sum"; rightOperation="sum"; relation=relationSpec("difference",0)` | yes |
+| [Prefix Sum](../rules/prefix-sum.md) | Read from the clue up to a stopping cell. Stop at a target number in the selected channel, a given, or a listed crust digit. The stopping cell is excluded unless include is true. A stopping cell must exist. | Own formula on rule page | yes |
 | [Pressure Gauge](../rules/pressure-gauge.md) | The marked digit counts its listed neighbours that are greater than it for a low gauge, or smaller for a high gauge. | Own formula on rule page | yes |
 | [Primality](../rules/primality.md) | Prime and composite digits alternate along the line. On a standard board, primes are 2, 3, 5, 7 and composites are 4, 6, 8, 9. | [number-property](../rules/number-property.md): `operand=aggregateOperand(orderedCells(line),"D","sum",true); property="prime"; argument=2; reverse=false; remainder=absent(0); alternating=true; line=line; edges=edges; loop=loop; operands=absent(⟨aggregateOperand(line,"D","sum",true):i∈[0,0)⟩); allowed=absent(⟨n:n∈[0,0)⟩); distinct=false` | yes |
 | [Product Cage](../rules/product-cage.md) | Multiplying the cage digits gives the stated product. The distinct parameter forbids repeats. | [aggregate-equation](../rules/aggregate-equation.md): `left=⟨weightedOperand(aggregateOperand(orderedCells(cells),"D","product",¬distinct),1,1):termIndex∈[0,1)⟩; right=⟨weightedOperand(aggregateOperand(⟨c:c∈orderedCells(C),false⟩,"D","count",true),product,0):termIndex∈[0,1)⟩; leftOperation="sum"; rightOperation="sum"; relation=relationSpec("difference",0)` | yes |
@@ -153,7 +153,7 @@ Every block owns a formula. Used by lists named rules binding it directly. A blo
 
 | Name | Meaning | Used by | General composition purpose when needed |
 | --- | --- | --- | --- |
-| [Aggregate Equation](../rules/aggregate-equation.md) | Compare two arithmetic expressions built from aggregate operands. Each term multiplies an operand raised to a nonnegative integer power by its coefficient. Each side sums or multiplies its terms. A constant is a count operand on an empty list raised to power zero, multiplied by that constant. Empty sums are zero; empty products are one. Operand slices, prefixes, repeated occurrences and channels retain their shared meanings. | [Cage](../rules/cage.md), [Cage Pair](../rules/cage-pair.md), [Diagonal Sum](../rules/diagonal-sum.md), [Double Arrow](../rules/double-arrow.md), [Pair](../rules/pair.md), [Prefix Sum](../rules/prefix-sum.md), [Product Cage](../rules/product-cage.md) | Shared by multiple named rules |
+| [Aggregate Equation](../rules/aggregate-equation.md) | Compare two arithmetic expressions built from aggregate operands. Each term multiplies an operand raised to a nonnegative integer power by its coefficient. Each side sums or multiplies its terms. A constant is a count operand on an empty list raised to power zero, multiplied by that constant. Empty sums are zero; empty products are one. Operand slices, prefixes, repeated occurrences and channels retain their shared meanings. | [Cage](../rules/cage.md), [Cage Pair](../rules/cage-pair.md), [Diagonal Sum](../rules/diagonal-sum.md), [Double Arrow](../rules/double-arrow.md), [Pair](../rules/pair.md), [Product Cage](../rules/product-cage.md) | Shared by multiple named rules |
 | [Aggregate Groups](../rules/aggregate-groups.md) | All groups have equal aggregate results. Empty groups contribute zero to sums and one to products. Mean comparisons use cross multiplication, so an empty group places no condition on other groups. | [Equal Sums](../rules/equal-sums.md), [Mean Lines](../rules/mean-lines.md), [Region Sum](../rules/region-sum.md) | Shared by multiple named rules |
 | [Assignment](../rules/assignment.md) | Assign a zero-based label to each ordered slot. The named list has exactly size entries, all in [0,labels). Bijective mode uses every label exactly once. Custom formulas read this same assignment to apply each chosen meaning; labels identify meanings rather than implying a numeric relation. | None | Shared label assignments over arbitrary ordered slots. |
 | [Blocked Sight](../rules/blocked-sight.md) | Each ray stops at its first blocker. Blockers may be listed cells or depend on numbers, shading colour or primary regions. Count the selected cells or add their numbers, then add the offset. The origin can be included once. Compare the result with a fixed total, a target-cell sum, or the origin number. Record-high sight keeps numbers greater than every earlier number on that ray. | [Skyscraper](../rules/skyscraper.md) | Arbitrary rays, listed or value blockers, counts or totals, and origin/blocker inclusion. |

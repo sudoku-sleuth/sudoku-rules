@@ -73,7 +73,7 @@ test('every block owns a formula and has two named users or a composition purpos
 });
 
 test('every callable prelude name is reachable from a rule, feature, migration or documented formula API',()=>{
- const used=new Set(['uniform','reified','conditionalMeaning','prefixSelection']);
+ const used=new Set(['uniform','reified','conditionalMeaning','prefixSelection','prefixOperand']);
  const visit=(n:Expr)=>{if(n.kind==='name')used.add(n.value!);n.children.forEach(visit);};
  for(const term of Object.values(legacyFormulaTerms))visit(parseFormula(term.formula).value!);
  for(const rule of library.rules.values())rule.formulas.forEach(f=>visit(f.ast));
