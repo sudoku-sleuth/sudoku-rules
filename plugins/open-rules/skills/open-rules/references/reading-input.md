@@ -44,7 +44,7 @@ For a whisper loop on the same square, preserve the closing adjacency too:
 whispers-5 r2c2-r2c3-r2c4-r3c4-r4c4-r4c3-r4c2-r3c2 loop true
 ```
 
-Repeating the starting cell at the end is another way to express that whisper adjacency. Renban constrains the cell set; repeating a cell is unnecessary. Neither a hyphen nor `loop true` inserts omitted intermediate cells. Under F1, connected lines of the same colour are one continuous line. Under F2, a cell not drawn in that colour is not on the line. Do not ask about membership those facts settle. If the text conflicts with the drawing, flag the conflict instead of splitting the line to fit the text. Unsettled meanings, including different-colour joins, remain candidate readings under P1–P2.
+Repeating the starting cell at the end is another way to express that whisper adjacency. Renban constrains the cell set; repeating a cell is unnecessary. Neither a hyphen nor `loop true` inserts omitted intermediate cells. Under F1, connected strokes of the same colour are one figure, which may branch; see [Branched figures](#branched-figures). Under F2, a cell not drawn in that colour is not on the line. Do not ask about membership those facts settle. If the text conflicts with the drawing, flag the conflict instead of splitting the line to fit the text. Unsettled meanings, including different-colour joins, remain candidate readings under P1–P2.
 
 ## Separate fill, stroke and text
 
@@ -89,7 +89,7 @@ Use the library's [`not` prefix](https://rules.sudoku-sleuth.com/syntax.md) on e
 Connected strokes of one colour are one figure, and a figure may fork: a T, a plus, a blob. Read what the rule's page says about its line before choosing a form.
 
 - **Set rules** depend only on the cells: Renban, Nabner, Value Set and Bremban. Give every cell of the figure in one `line`, in any order, with no `edges` and no custom rule.
-- **Adjacency rules** check each drawn neighbour pair or window: Whispers, Whispers 4 and 5, German and Dutch Whispers, Close Whispers, Parity Line, Modular, Entropic, Primality, Line Choice, Summit, Class Pattern and Difference Line (unsigned modes). Give every drawn adjacency as `edges` and write `line []`, so the rule applies once to the whole network and its junctions. Listing the cells as a path would check only the adjacencies along that path.
+- **Adjacency rules** check each drawn neighbour pair or window: Whispers, Whispers 4 and 5, German and Dutch Whispers, Close Whispers, Parity Line, Modular, Shifter Line, Primality, Line Choice, Summit, Class Pattern and Difference Line (unsigned modes). Give every drawn adjacency as `edges` and write `line []`, so the rule applies once to the whole network and its junctions. Listing the cells as a path would check only the adjacencies along that path. Entropic also accepts `edges`, but a junction of three or more branches has no filling, so flag such a figure to the setter under P1.
 - **Path rules** read one path and have no `edges` parameter: Arrow, Region Sum, Between Line, Double Arrow, Index Line, Lockout, Mean Lines, Palindrome and Zipper. No library form takes a branch. Ask under P1, or write a custom definition. Never split the figure or pick one path silently. Branched Thermo takes directed edges, each a lower-higher pair.
 
 A T of four cells, three across the top and one below the middle, under Renban and German Whispers:
@@ -99,7 +99,7 @@ renban r1c1-r1c2-r1c3-r2c2
 german-whispers line [] edges [["r1c1","r1c2"],["r1c2","r1c3"],["r1c2","r2c2"]]
 ```
 
-Digits r1c1=3, r1c2=4, r1c3=5, r2c2=6 satisfy Renban: 3 to 6 is consecutive. They break German Whispers: 3 and 4 differ by less than 5. Digits r1c1=1, r1c2=7, r1c3=2, r2c2=1 satisfy German Whispers: each drawn pair differs by at least 5, including both branches from r1c2.
+Digits r1c1=3, r1c2=4, r1c3=5, r2c2=6 satisfy Renban: 3 to 6 is consecutive. They break German Whispers: 3 and 4 differ by less than 5. Digits r1c1=1, r1c2=8, r1c3=3, r2c2=2 satisfy German Whispers: each drawn pair differs by at least 5, including both branches from r1c2.
 
 ## Localise uncertainty
 
