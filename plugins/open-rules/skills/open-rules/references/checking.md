@@ -27,7 +27,7 @@ Use the inventory in [reading-input.md](reading-input.md) to check completeness 
 - Check dot fill, stroke and text separately against the raw drawing record and setter meaning.
 - Rebuild each negative relation's scope and exceptions from its own marks and explicit exceptions.
 - For stated normal Sudoku, check every row, column and region has a house constraint. Board metadata alone is insufficient.
-- Apply F1–F2: connected same-colour lines are continuous; cells not drawn in that colour are excluded. Flag text/drawing conflicts and ask only about unsettled meanings.
+- Apply F1–F2: connected same-colour strokes are one figure; cells not drawn in that colour are excluded. A branched figure uses the form in [Branched figures](reading-input.md#branched-figures). Flag text/drawing conflicts and ask only about unsettled meanings.
 - Preserve clear clauses beside malformed wording; withhold only the missing relation.
 - Check that flags identify only the cells or groups in doubt and that independent conditions remain declared (P1).
 - Check both readings and their recorded tests against the same stored solve. A recommendation without a recorded passing test and a failing alternative warrants a review warning; missing or non-distinguishing tests mean no recommendation (P2). This is a manual check, not an automated diagnostic.

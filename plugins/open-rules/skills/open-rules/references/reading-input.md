@@ -84,6 +84,23 @@ Digits 1, 2, 4 on the first path and 4, 6, 8 on the second satisfy this requirem
 
 Use the library's [`not` prefix](https://rules.sudoku-sleuth.com/syntax.md) on each affected declaration, preserving its parameters. `not` negates the whole rule, including internal quantifiers; it does not require every component check to fail. Use case-header `negate: all` only when the setter's statement covers every declared rule, since it negates each declaration individually. Keep unaffected declarations positive. If no existing negation form expresses the stated meaning, supply a complete custom definition.
 
+## Branched figures
+
+Connected strokes of one colour are one figure, and a figure may fork: a T, a plus, a blob. Read what the rule's page says about its line before choosing a form.
+
+- **Set rules** depend only on the cells: Renban, Nabner, Value Set and Bremban. Give every cell of the figure in one `line`, in any order, with no `edges` and no custom rule.
+- **Adjacency rules** check each drawn neighbour pair or window: Whispers, Whispers 4 and 5, German and Dutch Whispers, Close Whispers, Parity Line, Modular, Entropic, Primality, Line Choice, Summit, Class Pattern and Difference Line (unsigned modes). Give every drawn adjacency as `edges` and write `line []`, so the rule applies once to the whole network and its junctions. Listing the cells as a path would check only the adjacencies along that path.
+- **Path rules** read one path and have no `edges` parameter: Arrow, Region Sum, Between Line, Double Arrow, Index Line, Lockout, Mean Lines, Palindrome and Zipper. No library form takes a branch. Ask under P1, or write a custom definition. Never split the figure or pick one path silently. Branched Thermo takes directed edges, each a lower-higher pair.
+
+A T of four cells, three across the top and one below the middle, under Renban and German Whispers:
+
+```rules
+renban r1c1-r1c2-r1c3-r2c2
+german-whispers line [] edges [["r1c1","r1c2"],["r1c2","r1c3"],["r1c2","r2c2"]]
+```
+
+Digits r1c1=3, r1c2=4, r1c3=5, r2c2=6 satisfy Renban: 3 to 6 is consecutive. They break German Whispers: 3 and 4 differ by less than 5. Digits r1c1=1, r1c2=7, r1c3=2, r2c2=1 satisfy German Whispers: each drawn pair differs by at least 5, including both branches from r1c2.
+
 ## Localise uncertainty
 
 Identify the exact cells, stroke records or groups where the interpretation changes. Preserve every independent declaration. A question about one branched figure does not suspend every line of its colour.

@@ -16,7 +16,7 @@ Help a setter give their puzzle a precise, shareable rules file, or propose a ne
 
 ## Reading conventions
 
-- **F1:** Connected lines of the same colour are one continuous line.
+- **F1:** Connected strokes of the same colour are one figure, which may branch; see [Branched figures](references/reading-input.md#branched-figures).
 - **F2:** A cell not drawn in a line's colour is not on that line; do not ask about membership the drawing settles.
 - **F3:** When the setter says a rule or clue is wrong, false or never correct, every named instance must individually fail that rule. Negate each instance's complete rule with `not`; use `negate: all` only when every declared rule is covered. Do not replace it with an opposite rule or merely negate the combined statement. See [reading-input.md](references/reading-input.md) for an example.
 - **P1:** Ask, do not assume. Flag ambiguous intent with competing readings. Direct questions to the setter on import (including daily imports), or to the catalogue maintainer for catalogue cases.
