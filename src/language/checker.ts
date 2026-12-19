@@ -73,7 +73,9 @@ function inequality(node: Expr): Linear | undefined {
   if (result) result.strict = ["<", ">"].includes(node.value!);
   return result;
 }
-function prove(goal: Expr, facts: Expr[], env: Environment, depth = 0, work = {remaining: 2000, keys: new WeakMap<Expr, string>()}): boolean {
+function prove(goal: Expr, facts: Expr[], env: Environment, depth = 0, work = {
+  remaining: 2000, keys: new WeakMap<Expr, string>(), expansionKeys: new WeakMap<Expr, string[]>()
+}): boolean {
   if (--work.remaining < 0 || depth > 8) return false;
   // A proof revisits the same immutable fact nodes in many branches. Keep keys
   // only for this proof, so callers may edit and check an AST again afterwards.
@@ -181,11 +183,17 @@ function prove(goal: Expr, facts: Expr[], env: Environment, depth = 0, work = {r
     if (fact.kind !== "call" || fact.children[0].kind !== "name") continue;
     const term = Object.hasOwn(env.terms, fact.children[0].value!) ? env.terms[fact.children[0].value!] : undefined;
     if (term?.body && term.result.name === "boolean") {
-      expanded.push(...factsFrom(substitute(term.body, Object.fromEntries(term.parameters.map((parameter, i) => [parameter.name, fact.children[i + 1]])))));
+      // Branches can revisit the same call. Keep fresh nodes for identity-based
+      // premise removal, but reuse their structural keys within this proof.
+      const bindings = Object.fromEntries(term.parameters.map((parameter, i) => [parameter.name, fact.children[i + 1]]));
+      const nodes = factsFrom(substitute(term.body, bindings));
+      const keys = work.expansionKeys.get(fact);
+      if (keys) nodes.forEach((node, index) => work.keys.set(node, keys[index]));
+      else work.expansionKeys.set(fact, nodes.map(exprKey));
+      expanded.push(...nodes);
     }
   }
-  const known = new Set(facts.map(exprKey));
-  const added = expanded.filter(fact => !known.has(exprKey(fact)));
+  const added = expanded.filter(fact => !factKeys.has(exprKey(fact)));
   return added.length ? prove(goal, [...facts, ...added], env, depth + 1, work) : false;
 }
 const nameNode = (name: string, span: Span): Expr => ({ kind: "name", value: name, span, children: [] });

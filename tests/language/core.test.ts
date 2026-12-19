@@ -158,3 +158,14 @@ test("technical paths stay in optional detail, separate from the setter's messag
     code: "E_TYPE", check: "E_TYPE", message, span, detail: "rules[29].cells[0]",
   });
 });
+
+test("a shared guard must justify the same argument in every branch and every environment", () => {
+  const positive = declarations("input x:number; input y:number; term guard(n:number):boolean = n>0;");
+  const nonnegative = declarations("input x:number; input y:number; term guard(n:number):boolean = n>=0;");
+  if (!positive.value || !("environment" in positive.value) ||
+      !nonnegative.value || !("environment" in nonnegative.value)) throw new Error("Missing environment");
+  const goal = ast("(guard(x) ∧ (y=0 ∨ y>0)) implies 1/x>0");
+  expect(checkFormula(goal, positive.value.environment).diagnostics).toEqual([]);
+  expect(checkFormula(goal, nonnegative.value.environment).diagnostics[0].code).toBe("E_OPERATION_UNGUARDED");
+  expect(checked("(guard(x) ∨ guard(y)) implies 1/x>0", positive.value.environment).diagnostics[0].code).toBe("E_OPERATION_UNGUARDED");
+});
