@@ -114,7 +114,15 @@ export function compileCase(file:PageSource):Result<CompiledCase>{
  const custom=readCustomDefinitions(file,caseBlocks(file),declarationLibrary.kinds,defaultCasePrelude(),declarationLibrary.urls);
  const rules:CompiledRule[]=[];
  const definitions=new Map<string,Definition>();
- for(const [name,page] of evaluatorRules){const contract=declarationLibrary.parameters?.get(`${root}${name}.md`);if(contract){const d={name,page,contract};definitions.set(name,d);definitions.set(`${root}${name}.md`,d);}}
+ // Keep every definition available for owned clues, including those reached only during evaluation.
+ for(const name of evaluatorRules.keys()){
+  const url=`${root}${name}.md`;
+  const contract=declarationLibrary.parameters?.get(url);
+  if(!contract)continue;
+  const definition={name,contract,get page(){return evaluatorRules.get(name);}};
+  definitions.set(name,definition);
+  definitions.set(url,definition);
+ }
  for(const [name,target] of evaluatorAliases){const d=definitions.get(target);if(d){definitions.set(name,d);definitions.set(`${root}${name}.md`,d);}}
  for(const local of custom.definitions.values()){
   const env=pageEnvironment({file:file.file,text:`---\n${stringify({parameters:local.parameters})}---\n`},defaultCasePrelude().environment);
