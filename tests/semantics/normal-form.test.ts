@@ -331,6 +331,28 @@ test("explicit board headers agree with resolved context and retain board proven
   expect(normalise(file('unique r1c1'), {...context, boards: []} as BoardContext).status).toBe('invalid');
 });
 
+test("an explicit empty string asserts no givens and keeps the board comparison", () => {
+  const empty = board();
+  const populated = { ...board(), givens: [{cell: "r1c1" as Cell, digit: 1}] };
+  const rule = "unique r1c1";
+  complete(nf(rule, populated)); // Omission leaves the caller's givens in force.
+  for (const header of ['"givens": ""\n', 'givens: ""\n', "givens: ''\n", 'board: {givens: ""}\n']) {
+    const normal = nf(rule, empty, header);
+    expect(complete(normal).board.givens).toEqual([]);
+    expect(compare(normal, nf(rule, empty, "givens: []\n")).status).toBe("equivalent");
+    expect(nf(rule, populated, header).status).toBe("invalid");
+  }
+  for (const header of [
+    'givens: ""\nboard: {givens: []}\n',
+    'givens: []\nboard: {givens: ""}\n',
+    'givens: ""\ngivens: ""\n',
+    "givens:\n", "givens: null\n", "givens: false\n", 'givens: " "\n',
+    'givens: "r1c1="\n', 'givens: "r1c1=1"\n', 'givens: "..."\n',
+  ]) expect(nf(rule, empty, header).status).toBe("invalid");
+  for (const given of ["r1c1=2", "r1c1=1 r1c1=1", "r1c1=1 r1c2=2"])
+    expect(nf(rule, populated, "givens: " + given + "\n").status).toBe("invalid");
+});
+
 test("finite expansion limits report uncovered declarations instead of agreement", () => {
   const context = board(32, Array.from({length: 64}, (_,i) => i));
   const result = nf('clone ' + context.activeCells.join('-'), context);

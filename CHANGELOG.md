@@ -98,6 +98,7 @@ Each release lists what changed. A change that breaks a published export, front-
 
 ### Fixed
 
+- The normal form now reads an explicit empty string for givens as an empty list and checks it against the supplied board. It rejects files that specify givens in both locations.
 - The formula checker reuses structural keys when several branches expand the same Boolean call during a proof.
 
 - The normal form of Prefix Sum with `stop "target"` on channel V takes the target itself as the stopping value and the cells before the stop as those not reading it, so a target above the alphabet maximum (a doubled cell reading twice its digit) stops the prefix and doubled values before the stop are allowed. It previously lowered to false. Channel D is unchanged.
