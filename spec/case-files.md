@@ -14,11 +14,11 @@ mapping with positive integer `rows` and `cols`, a nonempty list of distinct fin
 numeric `symbols`, and optional `activeCells`, `givens`, `regions` and `houses`. Board fields are closed:
 unknown names are errors. A board declared alongside `sudoku 9x9` must match it.
 
-Givens appear in exactly one place: top-level `givens` or `board.givens`. A given is
+Declare givens at most once, in top-level `givens` or `board.givens`. A given is
 an in-board cell and a member of the alphabet. Each cell has at most one given.
 Accepted forms are a list of `{cell: r1c1, digit: 1}` objects, a string of
 `r1c1=1 r2c2=2` pairs, or a grid string with one character per cell and `.` for an
-empty cell. Given objects have only `cell` and `digit`.
+empty cell. The empty string `""` means no givens, like `[]`. Given objects have only `cell` and `digit`.
 
 `activeCells` is a nonempty list of distinct canvas cells. When absent, every
 cell in the rectangle is active. Only active cells belong to the puzzle; rule

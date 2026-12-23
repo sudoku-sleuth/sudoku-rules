@@ -29,6 +29,7 @@ export function checkMetadataHeaders(options?: NormaliseOptions): readonly strin
 export function checkBoardHeaders(read: ReadFile, board: CanonicalBoard): void {
   const decodeGivens = (raw: unknown): CanonicalBoard["givens"] => {
     let values: { cell: Cell; digit: number }[];
+    if (raw === "") return [];
     if (Array.isArray(raw)) values = raw as typeof values;
     else if (typeof raw === "string" && raw.length === board.rows * board.cols && /^[.0-9]+$/.test(raw)) values = [...raw].flatMap((d, i) => d === "." ? [] : [{ cell: `r${Math.floor(i / board.cols) + 1}c${i % board.cols + 1}` as Cell, digit: Number(d) }]);
     else if (typeof raw === "string" && /^(?:r[1-9]\d*c[1-9]\d*=-?\d+\s*)+$/.test(raw)) values = [...raw.matchAll(/(r[1-9]\d*c[1-9]\d*)=(-?\d+)/g)].map(m => ({ cell: m[1] as Cell, digit: Number(m[2]) }));
@@ -56,6 +57,8 @@ export function checkBoardHeaders(read: ReadFile, board: CanonicalBoard): void {
           if (key(decoded) !== key(resolved)) throw Error(`Header board ${name} disagrees with BoardContext.`);
         }
       } else if (extra.kind === "header:givens") {
+        const explicit = read.metadata.board;
+        if (explicit && typeof explicit === "object" && Object.hasOwn(explicit, "givens")) throw Error("Declare givens once, in the header or in board.givens.");
         if (key(decodeGivens(raw)) !== key(board.givens)) throw Error("Header givens disagree with BoardContext.");
       } else if (extra.kind === "header:regions") {
         // Top-level extra regions assert houses, unlike board.regions geometry.
